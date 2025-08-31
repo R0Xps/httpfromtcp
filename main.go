@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"strings"
 )
 
 func main() {
@@ -15,12 +16,26 @@ func main() {
 	}
 
 	bytes := make([]byte, 8)
+	currentLine := ""
 
 	for {
 		n, err := file.Read(bytes)
 		if errors.Is(err, io.EOF) {
+			fmt.Println("read:", currentLine)
 			break
 		}
-		fmt.Println("read:", string(bytes[:n]))
+
+		parts := strings.Split(string(bytes[:n]), "\n")
+		currentLine += parts[0]
+
+		for i := 1; i < len(parts); i++ {
+			fmt.Println("read:", currentLine)
+			currentLine = parts[i]
+		}
+
+		if bytes[n-1] == '\n' {
+			fmt.Println("read:", currentLine)
+			currentLine = ""
+		}
 	}
 }
