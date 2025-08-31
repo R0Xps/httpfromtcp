@@ -10,32 +10,53 @@ import (
 )
 
 func main() {
-	file, err := os.Open("messages.txt")
+
+	filePath := "messages.txt"
+
+	file, err := os.Open(filePath)
 	if err != nil {
-		log.Fatal("Unable to open file.", err)
+		log.Fatalf("Unable to open file %s. %s", filePath, err)
 	}
 
-	bytes := make([]byte, 8)
-	currentLine := ""
+	lines := getLinesChannel(file)
 
-	for {
-		n, err := file.Read(bytes)
-		if errors.Is(err, io.EOF) {
-			fmt.Println("read:", currentLine)
-			break
-		}
-
-		parts := strings.Split(string(bytes[:n]), "\n")
-		currentLine += parts[0]
-
-		for i := 1; i < len(parts); i++ {
-			fmt.Println("read:", currentLine)
-			currentLine = parts[i]
-		}
-
-		if bytes[n-1] == '\n' {
-			fmt.Println("read:", currentLine)
-			currentLine = ""
-		}
+	for line := range lines {
+		fmt.Println("read:", line)
 	}
+}
+
+func getLinesChannel(f io.ReadCloser) <-chan string {
+	lines := make(chan string)
+	go func() {
+		defer f.Close()
+		defer close(lines)
+		bytes := make([]byte, 8)
+		currentLine := ""
+
+		for {
+			n, err := f.Read(bytes)
+			if err != nil {
+				lines <- currentLine
+
+				if !errors.Is(err, io.EOF) {
+					fmt.Printf("error: %s\n", err)
+				}
+				return
+			}
+
+			parts := strings.Split(string(bytes[:n]), "\n")
+			currentLine += parts[0]
+
+			for i := 1; i < len(parts); i++ {
+				lines <- currentLine
+				currentLine = parts[i]
+			}
+
+			if bytes[n-1] == '\n' {
+				lines <- currentLine
+				currentLine = ""
+			}
+		}
+	}()
+	return lines
 }
