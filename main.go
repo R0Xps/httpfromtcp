@@ -5,23 +5,29 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"os"
+	"net"
 	"strings"
 )
 
 func main() {
-
-	filePath := "messages.txt"
-
-	file, err := os.Open(filePath)
+	listener, err := net.Listen("tcp", ":42069")
 	if err != nil {
-		log.Fatalf("Unable to open file %s. %s", filePath, err)
+		log.Fatal(err)
 	}
+	defer listener.Close()
 
-	lines := getLinesChannel(file)
+	for {
+		listenerConn, err := listener.Accept()
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("New connection from", listenerConn.RemoteAddr())
 
-	for line := range lines {
-		fmt.Println("read:", line)
+		lines := getLinesChannel(listenerConn)
+		for line := range lines {
+			fmt.Println(line)
+		}
+		fmt.Println("Closing connection from", listenerConn.RemoteAddr())
 	}
 }
 
