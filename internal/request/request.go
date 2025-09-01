@@ -8,6 +8,7 @@ import (
 
 type Request struct {
 	RequestLine RequestLine
+	state       requestState
 }
 
 type RequestLine struct {
@@ -16,36 +17,90 @@ type RequestLine struct {
 	Method        string
 }
 
+type requestState int
+
+const (
+	requestStateInitialized requestState = iota
+	requestStateDone
+)
+
 const CRLF = "\r\n"
+const bufferSize = 8
 
 func RequestFromReader(r io.Reader) (*Request, error) {
-	bytes, err := io.ReadAll(r)
-	if err != nil {
-		return nil, err
+	buf := make([]byte, bufferSize)
+	readToIndex := 0
+	request := &Request{
+		state: requestStateInitialized,
 	}
 
-	return parseRequest(bytes)
+	for request.state != requestStateDone {
+		if readToIndex >= len(buf) {
+			newBuf := make([]byte, len(buf)*2)
+			copy(newBuf, buf)
+			buf = newBuf
+		}
+
+		bytesRead, err := r.Read(buf[readToIndex:])
+		if err != nil {
+			if err != io.EOF {
+				return nil, err
+			}
+			request.state = requestStateDone
+			break
+		}
+		readToIndex += bytesRead
+
+		bytesParsed, err := request.parse(buf[:readToIndex])
+		if err != nil {
+			return nil, err
+		}
+		copy(buf, buf[bytesParsed:])
+		readToIndex -= bytesParsed
+	}
+
+	return request, nil
 }
 
-func parseRequest(data []byte) (*Request, error) {
+func (r *Request) parse(data []byte) (int, error) {
+	switch r.state {
+	case requestStateInitialized:
+		requestLine, n, err := parseRequestLine(data)
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			return 0, nil
+		}
+
+		r.RequestLine = *requestLine
+		r.state = requestStateDone
+		return n, nil
+
+	case requestStateDone:
+		return 0, fmt.Errorf("error: trying to read data in a done state")
+
+	default:
+		return 0, fmt.Errorf("error: unknown state")
+	}
+}
+
+func parseRequestLine(data []byte) (*RequestLine, int, error) {
 	idx := strings.Index(string(data), CRLF)
 	if idx == -1 {
-		return nil, fmt.Errorf("invalid request. could not find CRLF")
+		return nil, 0, nil
 	}
 
 	requestLineString := string(data[:idx])
-	requestLine, err := parseRequestLine(requestLineString)
+	requestLine, err := requestLineFromString(requestLineString)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	request := Request{
-		RequestLine: *requestLine,
-	}
-	return &request, nil
+	return requestLine, idx + 2, nil
 }
 
-func parseRequestLine(line string) (*RequestLine, error) {
+func requestLineFromString(line string) (*RequestLine, error) {
 	parts := strings.Split(line, " ")
 	if len(parts) != 3 {
 		return nil, fmt.Errorf("poorly formatted request-line: %s", line)
