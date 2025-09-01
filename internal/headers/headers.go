@@ -3,6 +3,7 @@ package headers
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -35,9 +36,33 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	}
 
 	headerKey = strings.TrimSpace(headerKey)
+	headerKey = strings.ToLower(headerKey)
 	headerVal = strings.TrimSpace(headerVal)
+
+	if !validTokens(headerKey) {
+		return 0, false, fmt.Errorf("invalid header name: %s", headerKey)
+	}
 
 	h[headerKey] = headerVal
 
 	return idx + 2, false, nil
+}
+
+var tokenChars = []byte{'!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~'}
+
+func validTokens(str string) bool {
+	for _, c := range str {
+		if !isTokenChar(byte(c)) {
+			return false
+		}
+	}
+	return true
+}
+
+func isTokenChar(c byte) bool {
+	if c >= 'a' && c <= 'z' ||
+		c >= '0' && c <= '9' {
+		return true
+	}
+	return slices.Contains(tokenChars, c)
 }
