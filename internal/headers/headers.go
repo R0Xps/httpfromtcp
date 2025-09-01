@@ -43,6 +43,11 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		return 0, false, fmt.Errorf("invalid header name: %s", headerKey)
 	}
 
+	val, ok := h[headerKey]
+	if ok {
+		headerVal = val + ", " + headerVal
+	}
+
 	h[headerKey] = headerVal
 
 	return idx + 2, false, nil
