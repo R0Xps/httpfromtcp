@@ -15,6 +15,24 @@ func NewHeaders() Headers {
 	return make(Headers)
 }
 
+func (h Headers) Add(key, val string) {
+	key = strings.ToLower(key)
+
+	oldVal, ok := h[key]
+	if ok {
+		val = oldVal + ", " + val
+	}
+
+	h[key] = val
+}
+
+func (h Headers) Get(key string) (string, bool) {
+	key = strings.ToLower(key)
+
+	val, ok := h[key]
+	return val, ok
+}
+
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	idx := bytes.Index(data, []byte(CRLF))
 	if idx == -1 {
@@ -36,19 +54,13 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	}
 
 	headerKey = strings.TrimSpace(headerKey)
-	headerKey = strings.ToLower(headerKey)
 	headerVal = strings.TrimSpace(headerVal)
 
 	if !validTokens(headerKey) {
 		return 0, false, fmt.Errorf("invalid header name: %s", headerKey)
 	}
 
-	val, ok := h[headerKey]
-	if ok {
-		headerVal = val + ", " + headerVal
-	}
-
-	h[headerKey] = headerVal
+	h.Add(headerKey, headerVal)
 
 	return idx + 2, false, nil
 }
@@ -66,6 +78,7 @@ func validTokens(str string) bool {
 
 func isTokenChar(c byte) bool {
 	if c >= 'a' && c <= 'z' ||
+		c >= 'A' && c <= 'Z' ||
 		c >= '0' && c <= '9' {
 		return true
 	}
