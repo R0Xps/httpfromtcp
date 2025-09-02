@@ -3,6 +3,7 @@ package request
 import (
 	"fmt"
 	"io"
+	"strconv"
 
 	"strings"
 
@@ -12,7 +13,10 @@ import (
 type Request struct {
 	RequestLine RequestLine
 	Headers     headers.Headers
-	state       requestState
+	Body        []byte
+
+	state      requestState
+	bodyLength int
 }
 
 type RequestLine struct {
@@ -26,6 +30,7 @@ type requestState int
 const (
 	requestStateInitialized requestState = iota
 	requestStateParsingHeaders
+	requestStateParsingBody
 	requestStateDone
 )
 
@@ -38,6 +43,7 @@ func RequestFromReader(r io.Reader) (*Request, error) {
 	request := &Request{
 		state:   requestStateInitialized,
 		Headers: headers.NewHeaders(),
+		Body:    make([]byte, 0),
 	}
 
 	for request.state != requestStateDone {
@@ -107,9 +113,31 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 			return 0, err
 		}
 		if done {
-			r.state = requestStateDone
+			r.state = requestStateParsingBody
 		}
 		return n, nil
+
+	case requestStateParsingBody:
+		contentLengthString, ok := r.Headers.Get("Content-Length")
+		if !ok {
+			r.state = requestStateDone
+			return len(data), nil
+		}
+
+		contentLength, err := strconv.Atoi(contentLengthString)
+		if err != nil {
+			return 0, fmt.Errorf("invalid content-length: %s", contentLengthString)
+		}
+
+		r.Body = append(r.Body, data...)
+		r.bodyLength += len(data)
+		if r.bodyLength > contentLength {
+			return 0, fmt.Errorf("content is too large")
+		}
+		if r.bodyLength == contentLength {
+			r.state = requestStateDone
+		}
+		return len(data), nil
 
 	case requestStateDone:
 		return 0, fmt.Errorf("error: trying to read data in a done state")
