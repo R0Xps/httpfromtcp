@@ -5,6 +5,8 @@ import (
 	"log"
 	"net"
 	"sync/atomic"
+
+	"github.com/R0Xps/httpfromtcp/internal/response"
 )
 
 type Server struct {
@@ -37,8 +39,9 @@ func (s *Server) listen() {
 
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
-	response := "HTTP/1.1 200 OK\nContent-Type: text/plain\nContent-Length: 13\n\nHello World!"
-	conn.Write([]byte(response))
+	response.WriteStatusLine(conn, response.StatusOK)
+	responseHeaders := response.GetDefaultHeaders(0)
+	response.WriteHeaders(conn, responseHeaders)
 }
 
 func Serve(port int) (*Server, error) {
