@@ -26,6 +26,11 @@ func (h Headers) Add(key, val string) {
 	h[key] = val
 }
 
+func (h Headers) Set(key, val string) {
+	key = strings.ToLower(key)
+	h[key] = val
+}
+
 func (h Headers) Get(key string) (string, bool) {
 	key = strings.ToLower(key)
 

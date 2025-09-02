@@ -1,12 +1,9 @@
 package server
 
 import (
-	"bytes"
 	"fmt"
-	"io"
 	"log"
 	"net"
-	"net/http"
 	"sync/atomic"
 
 	"github.com/R0Xps/httpfromtcp/internal/request"
@@ -44,30 +41,17 @@ func (s *Server) listen() {
 
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
-
+	w := response.NewWriter(conn)
 	req, err := request.RequestFromReader(conn)
 	if err != nil {
-		log.Println("Error parsing request:", err)
-		handlerErr := &HandlerError{
-			StatusCode: http.StatusInternalServerError,
-			Message:    fmt.Sprintf("Error parsing request: %s", err),
-		}
-		handlerErr.Write(conn)
+		w.WriteStatusLine(response.StatusBadRequest)
+		body := []byte(fmt.Sprintf("Error parsing request: %v", err))
+		w.WriteHeaders(response.GetDefaultHeaders(len(body)))
+		w.WriteBody(body)
 		return
 	}
 
-	buf := bytes.NewBuffer([]byte{})
-
-	handlerErr := s.handler(buf, req)
-	if handlerErr != nil {
-		handlerErr.Write(conn)
-		return
-	}
-
-	response.WriteStatusLine(conn, response.StatusOK)
-	responseHeaders := response.GetDefaultHeaders(buf.Len())
-	response.WriteHeaders(conn, responseHeaders)
-	conn.Write(buf.Bytes())
+	s.handler(w, req)
 }
 
 func Serve(port int, handler Handler) (*Server, error) {
@@ -83,16 +67,4 @@ func Serve(port int, handler Handler) (*Server, error) {
 	return s, nil
 }
 
-type Handler func(w io.Writer, r *request.Request) *HandlerError
-
-type HandlerError struct {
-	StatusCode response.StatusCode
-	Message    string
-}
-
-func (he HandlerError) Write(w io.Writer) {
-	response.WriteStatusLine(w, he.StatusCode)
-	headers := response.GetDefaultHeaders(len(he.Message))
-	response.WriteHeaders(w, headers)
-	w.Write([]byte(he.Message))
-}
+type Handler func(w *response.Writer, r *request.Request)

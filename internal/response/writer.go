@@ -1,0 +1,62 @@
+package response
+
+import (
+	"fmt"
+	"io"
+
+	"github.com/R0Xps/httpfromtcp/internal/headers"
+)
+
+type writerStatus int
+
+const (
+	writerStateStatusLine writerStatus = iota
+	writerStateHeaders
+	writerStateBody
+)
+
+type Writer struct {
+	writer      io.Writer
+	writerState writerStatus
+}
+
+func NewWriter(w io.Writer) *Writer {
+	return &Writer{
+		writer:      w,
+		writerState: writerStateStatusLine,
+	}
+}
+
+func (w *Writer) WriteStatusLine(statusCode StatusCode) error {
+	if w.writerState != writerStateStatusLine {
+		return fmt.Errorf("cannot write status line in state: %v", w.writerState)
+	}
+	defer func() { w.writerState = writerStateHeaders }()
+
+	_, err := w.writer.Write([]byte(getStatusLine(statusCode)))
+	return err
+}
+
+func (w *Writer) WriteHeaders(headers headers.Headers) error {
+	if w.writerState != writerStateHeaders {
+		return fmt.Errorf("cannot write headers in state: %v", w.writerState)
+	}
+	defer func() { w.writerState = writerStateBody }()
+
+	for k, v := range headers {
+		_, err := w.writer.Write([]byte(fmt.Sprintf("%s: %s\r\n", k, v)))
+		if err != nil {
+			return err
+		}
+	}
+	_, err := w.writer.Write([]byte("\r\n"))
+	return err
+}
+
+func (w *Writer) WriteBody(b []byte) (int, error) {
+	if w.writerState != writerStateBody {
+		return 0, fmt.Errorf("cannot write body in state %d", w.writerState)
+	}
+
+	return w.writer.Write(b)
+}

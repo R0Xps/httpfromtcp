@@ -2,7 +2,6 @@ package response
 
 import (
 	"fmt"
-	"io"
 	"strconv"
 
 	"github.com/R0Xps/httpfromtcp/internal/headers"
@@ -16,21 +15,14 @@ const (
 	StatusInternalServerError StatusCode = 500
 )
 
-func WriteStatusLine(w io.Writer, code StatusCode) error {
-	switch code {
-	case StatusOK:
-		w.Write([]byte("HTTP/1.1 200 OK\r\n"))
+var statusCodeMessages = map[StatusCode]string{
+	StatusOK:                  "OK",
+	StatusBadRequest:          "Bad Request",
+	StatusInternalServerError: "Internal Server Error",
+}
 
-	case StatusBadRequest:
-		w.Write([]byte("HTTP/1.1 400 Bad Request\r\n"))
-
-	case StatusInternalServerError:
-		w.Write([]byte("HTTP/1.1 500 Internal Server Error\r\n"))
-
-	default:
-		w.Write([]byte(fmt.Sprintf("HTTP/1.1 %d \r\n", code)))
-	}
-	return nil
+func getStatusLine(code StatusCode) string {
+	return fmt.Sprintf("HTTP/1.1 %d %s\r\n", code, statusCodeMessages[code])
 }
 
 func GetDefaultHeaders(contentLength int) headers.Headers {
@@ -39,20 +31,4 @@ func GetDefaultHeaders(contentLength int) headers.Headers {
 	headers.Add("Connection", "close")
 	headers.Add("Content-Type", "text/plain")
 	return headers
-}
-
-func WriteHeaders(w io.Writer, headers headers.Headers) error {
-	for key, value := range headers {
-		_, err := w.Write([]byte(fmt.Sprintf("%s: %s\r\n", key, value)))
-		if err != nil {
-			return err
-		}
-	}
-
-	_, err := w.Write([]byte("\r\n"))
-	if err != nil {
-		return err
-	}
-
-	return nil
 }
