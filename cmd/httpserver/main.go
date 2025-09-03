@@ -38,6 +38,11 @@ func handler(w *response.Writer, r *request.Request) {
 		return
 	}
 
+	if r.RequestLine.RequestTarget == "/video" {
+		videoHandler(w)
+		return
+	}
+
 	if r.RequestLine.RequestTarget == "/yourproblem" {
 		handler400(w)
 		return
@@ -49,6 +54,21 @@ func handler(w *response.Writer, r *request.Request) {
 	}
 
 	handler200(w)
+}
+
+func videoHandler(w *response.Writer) {
+	file, err := os.ReadFile("assets/vim.mp4")
+	if err != nil {
+		log.Println("Error reading video file:", err)
+		handler500(w)
+		return
+	}
+
+	w.WriteStatusLine(response.StatusOK)
+	headers := response.GetDefaultHeaders(-1)
+	headers.Set("Content-Type", "video/mp4")
+	w.WriteHeaders(headers)
+	w.WriteBody(file)
 }
 
 func proxyHandler(w *response.Writer, r *request.Request) {
