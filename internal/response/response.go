@@ -34,3 +34,7 @@ func GetDefaultHeaders(contentLength int) headers.Headers {
 	headers.Add("Content-Type", "text/plain")
 	return headers
 }
+
+func GetEmptyHeaders() headers.Headers {
+	return make(headers.Headers)
+}
