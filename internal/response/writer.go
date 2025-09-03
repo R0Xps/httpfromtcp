@@ -93,7 +93,7 @@ func (w *Writer) WriteChunkedBodyDone() (int, error) {
 	}
 	defer func() { w.writerState = writerStateTrailers }()
 
-	return fmt.Fprint(w.writer, "0\r\n\r\n")
+	return fmt.Fprint(w.writer, "0\r\n")
 }
 
 func (w *Writer) WriteTrailers(headers headers.Headers) error {
