@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"log"
@@ -64,10 +65,13 @@ func proxyHandler(w *response.Writer, r *request.Request) {
 	w.WriteStatusLine(response.StatusOK)
 	headers := response.GetDefaultHeaders(-1)
 	headers.Add("Transfer-Encoding", "chunked")
+	headers.Add("Trailer", "X-Content-SHA256, X-Content-Length")
 	w.WriteHeaders(headers)
 
 	const maxChunkSize = 1024
 	buf := make([]byte, maxChunkSize)
+
+	fullBody := make([]byte, 0)
 
 	for {
 		n, err := res.Body.Read(buf)
@@ -81,16 +85,29 @@ func proxyHandler(w *response.Writer, r *request.Request) {
 		}
 
 		if n > 0 {
-			_, err = w.WriteChunkedBody(buf[:n])
+			n, err = w.WriteChunkedBody(buf[:n])
 			if err != nil {
 				log.Println("Error writing chunked body: ", err)
+				break
 			}
+			fullBody = append(fullBody, buf[:n]...)
 		}
 	}
 
 	_, err = w.WriteChunkedBodyDone()
 	if err != nil {
 		log.Println("Error writing chunked body done:", err)
+		return
+	}
+
+	trailers := response.GetEmptyHeaders()
+	hash := fmt.Sprintf("%x", sha256.Sum256(fullBody))
+	trailers.Set("X-Content-SHA256", hash)
+	trailers.Set("X-Content-Length", fmt.Sprintf("%d", len(fullBody)))
+
+	err = w.WriteTrailers(trailers)
+	if err != nil {
+		log.Println("Error writing trailers:", err)
 	}
 }
 
