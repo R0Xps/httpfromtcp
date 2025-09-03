@@ -27,7 +27,9 @@ func getStatusLine(code StatusCode) string {
 
 func GetDefaultHeaders(contentLength int) headers.Headers {
 	headers := make(headers.Headers)
-	headers.Add("Content-Length", strconv.Itoa(contentLength))
+	if contentLength != -1 {
+		headers.Add("Content-Length", strconv.Itoa(contentLength))
+	}
 	headers.Add("Connection", "close")
 	headers.Add("Content-Type", "text/plain")
 	return headers
