@@ -13,6 +13,7 @@ const (
 	writerStateStatusLine writerStatus = iota
 	writerStateHeaders
 	writerStateBody
+	writerStateTrailers
 )
 
 type Writer struct {
@@ -57,6 +58,7 @@ func (w *Writer) WriteBody(b []byte) (int, error) {
 	if w.writerState != writerStateBody {
 		return 0, fmt.Errorf("cannot write body in state %d", w.writerState)
 	}
+	defer func() { w.writerState = writerStateTrailers }()
 
 	return w.writer.Write(b)
 }
@@ -89,6 +91,22 @@ func (w *Writer) WriteChunkedBodyDone() (int, error) {
 	if w.writerState != writerStateBody {
 		return 0, fmt.Errorf("cannot write body in state %d", w.writerState)
 	}
+	defer func() { w.writerState = writerStateTrailers }()
 
 	return fmt.Fprint(w.writer, "0\r\n\r\n")
+}
+
+func (w *Writer) WriteTrailers(headers headers.Headers) error {
+	if w.writerState != writerStateTrailers {
+		return fmt.Errorf("cannot write trailers in state: %v", w.writerState)
+	}
+
+	for k, v := range headers {
+		_, err := w.writer.Write([]byte(fmt.Sprintf("%s: %s\r\n", k, v)))
+		if err != nil {
+			return err
+		}
+	}
+	_, err := w.writer.Write([]byte("\r\n"))
+	return err
 }
