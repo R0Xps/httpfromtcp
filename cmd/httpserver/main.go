@@ -1,9 +1,13 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/R0Xps/httpfromtcp/internal/request"
@@ -28,6 +32,11 @@ func main() {
 }
 
 func handler(w *response.Writer, r *request.Request) {
+	if strings.HasPrefix(r.RequestLine.RequestTarget, "/httpbin") {
+		proxyHandler(w, r)
+		return
+	}
+
 	if r.RequestLine.RequestTarget == "/yourproblem" {
 		handler400(w)
 		return
@@ -39,6 +48,50 @@ func handler(w *response.Writer, r *request.Request) {
 	}
 
 	handler200(w)
+}
+
+func proxyHandler(w *response.Writer, r *request.Request) {
+	target := strings.TrimPrefix(r.RequestLine.RequestTarget, "/httpbin")
+	url := "https://httpbin.org" + target
+	res, err := http.Get(url)
+	if err != nil {
+		log.Printf("Error downloading %s: %v\n", target, err)
+		handler500(w)
+		return
+	}
+	defer res.Body.Close()
+
+	w.WriteStatusLine(response.StatusOK)
+	headers := response.GetDefaultHeaders(-1)
+	headers.Add("Transfer-Encoding", "chunked")
+	w.WriteHeaders(headers)
+
+	const maxChunkSize = 1024
+	buf := make([]byte, maxChunkSize)
+
+	for {
+		n, err := res.Body.Read(buf)
+		fmt.Println("Read", n, "bytes")
+		if err != nil {
+			if err == io.EOF {
+				break
+			}
+			log.Println("Error reading response body:", err)
+			return
+		}
+
+		if n > 0 {
+			_, err = w.WriteChunkedBody(buf[:n])
+			if err != nil {
+				log.Println("Error writing chunked body: ", err)
+			}
+		}
+	}
+
+	_, err = w.WriteChunkedBodyDone()
+	if err != nil {
+		log.Println("Error writing chunked body done:", err)
+	}
 }
 
 func handler200(w *response.Writer) {

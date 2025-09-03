@@ -60,3 +60,35 @@ func (w *Writer) WriteBody(b []byte) (int, error) {
 
 	return w.writer.Write(b)
 }
+
+func (w *Writer) WriteChunkedBody(b []byte) (int, error) {
+	if w.writerState != writerStateBody {
+		return 0, fmt.Errorf("cannot write body in state %d", w.writerState)
+	}
+
+	chunkSize := len(b)
+	nTotal := 0
+	n, err := fmt.Fprintf(w.writer, "%x\r\n", chunkSize)
+	nTotal += n
+	if err != nil {
+		return nTotal, err
+	}
+
+	n, err = w.writer.Write(b)
+	nTotal += n
+	if err != nil {
+		return nTotal, err
+	}
+
+	n, err = fmt.Fprint(w.writer, "\r\n")
+	nTotal += n
+	return nTotal, err
+}
+
+func (w *Writer) WriteChunkedBodyDone() (int, error) {
+	if w.writerState != writerStateBody {
+		return 0, fmt.Errorf("cannot write body in state %d", w.writerState)
+	}
+
+	return fmt.Fprint(w.writer, "0\r\n\r\n")
+}
